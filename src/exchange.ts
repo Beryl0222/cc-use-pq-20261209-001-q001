@@ -28,9 +28,27 @@ export interface Allocation {
   bytes: Bytes;
 }
 
+/**
+ * 抵扣来件：以原回执（ticket）上已核对的同语种退回额度，抵本次新发回执（issue）。
+ * 标记本身带有独立抵扣单号 id，受理次序与字节凭证都保存在台账中。
+ */
+export interface OffsetEntry {
+  kind: "offset";
+  id: string;
+  sku: string;
+  language: string;
+  site: string;
+  ticket: string;
+  issue: string;
+  copies: number;
+  /** 可选的阅读活动编号；交换台账本身就是一次完整交换的活动边界。 */
+  event: string | null;
+  bytes: Bytes;
+}
+
 export interface Transfer {
   batch: Batch;
-  entries: (Book | Allocation)[];
+  entries: (Book | Allocation | OffsetEntry)[];
   bytes: Bytes;
   cancelled: boolean;
 }
@@ -86,6 +104,89 @@ function allocation(token: Token, kind: Allocation["kind"]): Allocation {
   return {kind, sku:identifier(row.sku,"sku",at),language:language(row.language,at),
     site:identifier(row.site,"site",at),ticket:identifier(row.ticket,"ticket",at),
     copies:quantity(row.copies,1,3000,"copies",at),bytes:token.bytes};
+}
+
+/** 抵扣标记允许的标签名（规范名 offset，其余为同义来件写法）。 */
+export const OFFSET_TAGS = new Set(["offset","setoff","set-off","deduct","deduction","settle",
+  "settlement","claim","writeoff","write-off","netting","match"]);
+
+const OFFSET_CORE_KEYS: Record<"id"|"sku"|"language"|"site"|"copies",string[]> = {
+  id:["id","claim","claim-id","claimId","voucher","code","no","number","offset-id"],
+  sku:["sku","book","isbn","book-sku"],
+  language:["language","lang","locale"],
+  site:["site","station","depot"],
+  copies:["copies","count","quantity","qty","amount"],
+};
+/** 活动/场次归属等可选上下文字段。 */
+const OFFSET_CONTEXT_KEYS = ["event","activity","session","campaign","reading","day"];
+/** 退回额度侧（原回执）的属性别名；裸 ticket 的朝向在 offsetEntry 中按上下文判定。 */
+const OFFSET_BACK_KEYS = ["back","back-ticket","backTicket","return","return-ticket","returnTicket",
+  "refund","refund-ticket","old","old-ticket","from","from-ticket","quota","credit","source-ticket","receipt"];
+/** 本次新发侧回执的属性别名。 */
+const OFFSET_ISSUE_KEYS = ["issue","issue-ticket","issueTicket","new","new-ticket","newTicket",
+  "grant","grant-ticket","send","send-ticket","to","to-ticket","target","against","settle-ticket"];
+
+function offsetEntry(token: Token): OffsetEntry {
+  const fields = token.fields;
+  const at = token.bytes.from;
+  const accepted = new Set([
+    ...Object.values(OFFSET_CORE_KEYS).flat(),
+    ...OFFSET_CONTEXT_KEYS,
+    "ticket", ...OFFSET_BACK_KEYS, ...OFFSET_ISSUE_KEYS,
+  ]);
+  for (const key of Object.keys(fields)) {
+    requireInput(accepted.has(key),"fields",at,"抵扣标记含约定之外的字段 "+key);
+  }
+  const read = (keys: string[]): string | undefined => {
+    for (const key of keys) {
+      const value = fields[key];
+      if (value !== undefined && value !== "") return value;
+    }
+    return undefined;
+  };
+  const idText = read(OFFSET_CORE_KEYS.id);
+  const skuText = read(OFFSET_CORE_KEYS.sku);
+  const localeText = read(OFFSET_CORE_KEYS.language);
+  const siteText = read(OFFSET_CORE_KEYS.site);
+  const copiesText = read(OFFSET_CORE_KEYS.copies);
+  const eventText = read(OFFSET_CONTEXT_KEYS);
+  requireInput(idText !== undefined && skuText !== undefined && localeText !== undefined &&
+    siteText !== undefined && copiesText !== undefined,"fields",at,"抵扣标记的编号、书号、语种、站点或份数不完整");
+
+  const explicitBack = read(OFFSET_BACK_KEYS);
+  const explicitIssue = read(OFFSET_ISSUE_KEYS);
+  const bareTicket = fields.ticket;
+  let back: string | undefined;
+  let issue: string | undefined;
+  if (explicitBack !== undefined && explicitIssue !== undefined) {
+    back = explicitBack;
+    issue = explicitIssue;
+    requireInput(bareTicket === undefined || bareTicket === back || bareTicket === issue,
+      "fields",at,"抵扣标记的 ticket 与两侧回执引用不一致");
+  } else if (explicitBack !== undefined) {
+    // 朝向 B：ticket 指向本次新发回执，back* 指向原回执。
+    back = explicitBack;
+    issue = bareTicket;
+  } else if (explicitIssue !== undefined) {
+    // 朝向 A（规范写法）：ticket 指向原回执，issue* 指向本次新发回执。
+    back = bareTicket;
+    issue = explicitIssue;
+  } else {
+    requireInput(false,"fields",at,"抵扣标记必须同时引用符合原回执的退回额度与本次新发回执");
+  }
+  requireInput(back !== undefined && issue !== undefined,"fields",at,"抵扣标记缺少原回执或新发回执引用");
+  return {
+    kind:"offset",
+    id:identifier(idText,"offset_id",at),
+    sku:identifier(skuText,"sku",at),
+    language:language(localeText,at),
+    site:identifier(siteText,"site",at),
+    ticket:identifier(back,"ticket",at),
+    issue:identifier(issue,"issue",at),
+    copies:quantity(copiesText,1,3000,"copies",at),
+    event: eventText === undefined ? null : identifier(eventText,"event",at),
+    bytes:token.bytes,
+  };
 }
 
 interface Opening {
@@ -173,6 +274,10 @@ export class Exchange {
     }
     if (token.kind === "open" && token.name === "book") {
       this.beginBook(token);
+      return;
+    }
+    if (token.kind === "empty" && OFFSET_TAGS.has(token.name)) {
+      this.record(offsetEntry(token));
       return;
     }
     requireInput(token.kind === "empty" && (token.name === "send" || token.name === "return" || token.name === "receive"),

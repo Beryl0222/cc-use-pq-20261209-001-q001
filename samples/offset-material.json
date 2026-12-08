@@ -1,0 +1,157 @@
+[
+  {
+    "source": "donor",
+    "id": "Off-Base-1",
+    "date": "2026-12-05",
+    "edition": 1,
+    "cancelled": false,
+    "entries": [
+      {
+        "kind": "book",
+        "sku": "Myths",
+        "language": "zh",
+        "title": "山谷 & 河流",
+        "copies": 5,
+        "edition": 2
+      },
+      {
+        "kind": "book",
+        "sku": "River",
+        "language": "zh",
+        "title": "河畔新图册",
+        "copies": 4,
+        "edition": 1
+      },
+      {
+        "kind": "send",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTicket",
+        "copies": 3
+      },
+      {
+        "kind": "send",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTwo",
+        "copies": 2
+      }
+    ]
+  },
+  {
+    "source": "donor",
+    "id": "Off-Base-2",
+    "date": "2026-12-06",
+    "edition": 2,
+    "cancelled": false,
+    "entries": [
+      {
+        "kind": "receive",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTicket",
+        "copies": 1
+      },
+      {
+        "kind": "return",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTicket",
+        "copies": 2
+      },
+      {
+        "kind": "return",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTwo",
+        "copies": 2
+      }
+    ]
+  },
+  {
+    "source": "donor",
+    "id": "Off-Event",
+    "date": "2026-12-09",
+    "edition": 3,
+    "cancelled": false,
+    "entries": [
+      {
+        "kind": "send",
+        "sku": "River",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "NewTicket",
+        "copies": 2
+      },
+      {
+        "kind": "send",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "KeepTicket",
+        "copies": 1
+      },
+      {
+        "kind": "offset",
+        "id": "Setoff-01",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTicket",
+        "issue": "NewTicket",
+        "copies": 2
+      }
+    ]
+  },
+  {
+    "source": "donor",
+    "id": "Off-Claim",
+    "date": "2026-12-09",
+    "edition": 4,
+    "cancelled": false,
+    "entries": [
+      {
+        "kind": "send",
+        "sku": "River",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "NewTicket2",
+        "copies": 2
+      },
+      {
+        "kind": "offset",
+        "id": "Setoff-02",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTicket",
+        "issue": "NewTicket2",
+        "copies": 2
+      }
+    ]
+  },
+  {
+    "source": "donor",
+    "id": "Off-Cancel",
+    "date": "2026-12-09",
+    "edition": 5,
+    "cancelled": true,
+    "entries": [
+      {
+        "kind": "offset",
+        "id": "Setoff-Ghost",
+        "sku": "Myths",
+        "language": "zh",
+        "site": "sun",
+        "ticket": "OldTwo",
+        "issue": "KeepTicket",
+        "copies": 2
+      }
+    ]
+  }
+]

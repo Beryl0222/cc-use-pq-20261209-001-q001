@@ -21,7 +21,18 @@ interface Movement {
   ticket:string;
 }
 
-type Entry = Book | Movement;
+interface OffsetMaterial {
+  kind:"offset" | "setoff" | "deduct";
+  id:string;
+  sku:string;
+  language:string;
+  copies:number;
+  site:string;
+  ticket:string;
+  issue:string;
+}
+
+type Entry = Book | Movement | OffsetMaterial;
 
 interface Record {
   source:string;
@@ -43,7 +54,8 @@ function object(value:unknown,keys:string[],index:number):{[key:string]:unknown}
 function entry(value: unknown,index:number):Entry {
   const base=value as {kind?:unknown} | undefined;
   const type=base?.kind;
-  requireInput(type==="book" || type==="send" || type==="return" || type==="receive",
+  requireInput(type==="book" || type==="send" || type==="return" || type==="receive" ||
+    type==="offset" || type==="setoff" || type==="deduct",
     "kind",index,"材料记录类型无效");
   if(type==="book"){
     const row=object(value,["kind","sku","language","title","copies","edition"],index);
@@ -53,6 +65,13 @@ function entry(value: unknown,index:number):Entry {
     return {kind:type,sku:identifier(row.sku,"sku",index), language:language(row.language,index),
       title:title.normalize("NFC"),copies:whole(row.copies,1,3000,"copies",index),
       edition:whole(row.edition,1,9999,"edition",index)};
+  }
+  if(type==="offset" || type==="setoff" || type==="deduct"){
+    const row=object(value,["kind","id","sku","language","copies","site","ticket","issue"],index);
+    return {kind:"offset",id:identifier(row.id,"offset_id",index),
+      sku:identifier(row.sku,"sku",index),language:language(row.language,index),
+      copies:whole(row.copies,1,3000,"copies",index),site:identifier(row.site,"site",index),
+      ticket:identifier(row.ticket,"ticket",index),issue:identifier(row.issue,"issue",index)};
   }
   const row=object(value,["kind","sku","language","copies","site","ticket"],index);
   return {kind:type,sku:identifier(row.sku,"sku",index),language:language(row.language,index),
@@ -76,6 +95,10 @@ function escape(text:string) {
 function serialize(row:Entry) {
   const common=' sku="'+row.sku+'" language="'+row.language+'" copies="'+row.copies+'"';
   if(row.kind==="book") return "<book"+common+' edition="'+row.edition+'">'+escape(row.title)+"</book>";
+  if(row.kind==="offset" || row.kind==="setoff" || row.kind==="deduct") {
+    return '<offset id="'+row.id+'"'+common+' site="'+row.site+'" ticket="'+row.ticket+
+      '" issue="'+row.issue+'"/>';
+  }
   return "<"+row.kind+common+' site="'+row.site+'" ticket="'+row.ticket+'"/>';
 }
 

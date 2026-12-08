@@ -16,7 +16,10 @@ export function trace(ledger: Ledger,span: Bytes) {
     const operations=[ticket.proof,...ticket.actions].filter(row=>intersect(row.bytes,span));
     if(operations.length) tickets.push({source:ticket.source,ticket:ticket.ticket,operations});
   }
-  return {span,batches,books,tickets};
+  const offsets=ledger.offsetLog().filter(row=>intersect(row.bytes,span))
+    .map(row=>({key:row.key,source:row.source,id:row.id,event:row.event,status:row.status,reason:row.reason,
+      occupiedBy:row.occupiedBy,batch:row.batch,ticket:row.ticket,issue:row.issue,bytes:row.bytes}));
+  return {span,batches,books,tickets,offsets};
 }
 
 function inventoryRow(row:Stock) {
@@ -113,6 +116,8 @@ export function inspect(report:ReadReport) {
   const details=report.ledger.tickets();
   const byStatus={in_transit:0, partial:0,completed:0,withdrawn:0};
   for(const row of details) byStatus[ticketStatus(row)]++;
+  const offsetCounts={accepted:0,denied:0,duplicate:0};
+  for(const row of report.ledger.offsetLog()) offsetCounts[row.status]++;
   return {
     fault:report.fault,
     consumed:report.consumed,
@@ -121,5 +126,6 @@ export function inspect(report:ReadReport) {
     fingerprint:report.digest,
     summary:sources(report.ledger),
     reservations:byStatus,
+    offsets:offsetCounts,
   };
 }

@@ -11,6 +11,7 @@ import { inspect, inventory,receipts,trace } from "./reports.js";
 import { exportMaterials } from "./writer.js";
 
 import { availability,flows,reportWindow } from "./flows.js";
+import { dailySettlement, evaluateClaims, findClaim, offsetRecords, offsetReport, offsetStatusOption, quotaReport, quotaRows, readClaims } from "./offset.js";
 
 const commands={
   flows:["source","site","language"],
@@ -30,10 +31,39 @@ const commands={
   ticket:["source","id"],
   certify:["selection","save"],
   verify:["certificate"],
+  offsets:["site","source","language","status","event","after","limit"],
+  claims:["site","source","language","status","event","after","limit"],
+  setoffs:["site","source","language","status","event","after","limit"],
+  deductions:["site","source","language","status","event","after","limit"],
+  daily:["site","source","language","event"],
+  settlement:["site","source","language","event"],
+  dayclose:["site","source","language","event"],
+  offset:["source","id","site","language","status","event","after","limit"],
+  claim:["source","id","site","language","status","event","after","limit"],
+  "offset-claim":["source","id","site","language","status","event","after","limit"],
+  deduct:["source","id","site","language","status","event","after","limit"],
+  quota:["source","ticket"],
+  credit:["source","ticket"],
+  balance:["source","ticket"],
+  settle:["claims"],
+  evaluate:["claims"],
 } as const;
 
 type Command=keyof typeof commands;
 const common=["file","catalog","chunk"];
+
+/** 把同义选项名归一到本台约定的选项，兼容不同来件/脚本的调用习惯。 */
+function normalizeArgs(args: string[]): string[] {
+  const alias: Record<string,string> = {
+    "--src":"--source","--source-id":"--source",
+    "--claim":"--id","--claim-id":"--id","--claimId":"--id","--voucher":"--id",
+    "--code":"--id","--no":"--id","--offset-id":"--id",
+    "--back":"--ticket","--back-ticket":"--ticket","--return":"--ticket",
+    "--refund":"--ticket","--original":"--ticket","--receipt":"--ticket","--ticket-id":"--ticket",
+    "--state":"--status","--claims-file":"--claims","--input":"--claims",
+  };
+  return args.map(value => alias[value] ?? value);
+}
 
 class Options {
   private values=new Map<string,string>();
@@ -142,6 +172,61 @@ async function execute(command:Command,options:Options) {
     }
     case "verify":
       return verify(file,result,await readSmall(options.get("certificate"),4*1024*1024));
+    case "offsets":
+    case "claims":
+    case "setoffs":
+    case "deductions":
+      return offsetReport(ledger,{
+        source:options.optional("source"),
+        site:options.optional("site"),
+        language:options.optional("language") ? language(options.get("language"),0) : undefined,
+        status:offsetStatusOption(options.optional("status")),
+        event:options.optional("event"),
+        after:options.number("after",0),
+        limit:options.number("limit",20),
+      });
+    case "daily":
+    case "settlement":
+    case "dayclose":
+      return dailySettlement(ledger,{
+        source:options.optional("source"),
+        site:options.optional("site"),
+        language:options.optional("language") ? language(options.get("language"),0) : undefined,
+        event:options.optional("event"),
+      });
+    case "offset":
+    case "claim":
+    case "offset-claim":
+    case "deduct": {
+      const id = options.optional("id");
+      if (id === undefined) {
+        return offsetReport(ledger,{
+          source:options.optional("source"),
+          site:options.optional("site"),
+          language:options.optional("language") ? language(options.get("language"),0) : undefined,
+          status:offsetStatusOption(options.optional("status")),
+          event:options.optional("event"),
+          after:options.number("after",0),
+          limit:options.number("limit",20),
+        });
+      }
+      const entry=findClaim(ledger,options.optional("source"),identifier(id,"id",0));
+      return {entry,evidence:await proofList(file,result,[entry.proof,...entry.returnEvidence,...entry.issueEvidence])};
+    }
+    case "quota":
+    case "credit":
+    case "balance": {
+      const ticket = options.optional("ticket");
+      if (ticket === undefined) {
+        return {quotas:quotaRows(ledger,offsetRecords(ledger,{source:options.optional("source")}))};
+      }
+      return quotaReport(ledger,options.optional("source"),options.id("ticket"));
+    }
+    case "settle":
+    case "evaluate": {
+      const claims=readClaims(await readSmall(options.get("claims"),1024*1024));
+      return evaluateClaims(ledger,claims);
+    }
   }
 }
 
@@ -153,7 +238,8 @@ try {
   } else {
     requireInput(Object.hasOwn(commands,command),"args",0,"未知命令");
     const choice=command as Command;
-    process.stdout.write(format(await execute(choice,new Options(args,[...common,...commands[choice]]))));
+    const normalized=normalizeArgs(args);
+    process.stdout.write(format(await execute(choice,new Options(normalized,[...common,...commands[choice]]))));
   }
 } catch(error) {
   const diagnostic=error instanceof InputError ? {code:error.code,at:error.at,message:error.message} :

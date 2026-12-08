@@ -1,0 +1,32 @@
+[
+  {
+    "source": "donor",
+    "id": "Claim-A",
+    "sku": "Myths",
+    "language": "zh",
+    "site": "sun",
+    "ticket": "OldTwo",
+    "issue": "NewTicket2",
+    "copies": 2
+  },
+  {
+    "source": "donor",
+    "id": "Claim-B",
+    "sku": "Myths",
+    "language": "zh",
+    "site": "sun",
+    "ticket": "OldTwo",
+    "issue": "KeepTicket",
+    "copies": 1
+  },
+  {
+    "source": "donor",
+    "id": "Claim-C",
+    "sku": "Myths",
+    "language": "zh",
+    "site": "sun",
+    "ticket": "OldTicket",
+    "issue": "KeepTicket",
+    "copies": 1
+  }
+]
